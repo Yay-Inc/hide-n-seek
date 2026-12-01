@@ -1,11 +1,7 @@
-// 3D World
+// Hide-n-Seek: CS30 Capstone Coding Project
 // Asher Waldschmidt
-// 10/2/2026
-//
-// Extra for Experts:
-// - Worked in 3D with WEBGL canvas
-// - Used classes and vectors
-// - Used p5.party to host multiplayer world
+// 2026-27
+
 
 // Where I got sky equirectangular photos: https://www.philohome.com/skycollec/skycollec.htm
 // 3d Models are from OpenGameArt.org and Free3D.com, but I edited them in blender
@@ -40,7 +36,9 @@ let skiesLightMaps = [];
 let grassModel;
 let treeModel;
 let shroomModels;
+let shroomHeights;
 let rockModels = [];
+let wallModels;
 let titleModel;
 let font;
 
@@ -89,9 +87,6 @@ const MOD = 0.0002;
 
 class World {
   constructor(size) {
-    // Making sure no two things are in the same spot
-    this.spots = new Set();
-    
     // Generate terrain
     let terrain = new p5.Geometry();
     const side = size * 2 / TERRAINRES;
@@ -116,8 +111,38 @@ class World {
     }
     
     terrain.computeNormals();
-
     this.terrain = terrain;
+
+    // Making sure no two things are in the same spot
+    this.spots = new Set();
+
+    // Setup walls
+    this.walls = [];
+    let numWall = Math.floor(random(size / 1000, size / 400));
+
+    for (let i = 0; i < numWall; i++) {
+      let wall = {};
+
+      wall.x = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
+      wall.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
+      wall.y = noise((wall.x + size) * MOD, (wall.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
+
+      //wall.color = color(69, 71, 69);
+
+      if (!this.spots.has(String([wall.x, wall.z]))) {
+        if (wall.y > -TERRAINHEIGHT / 8) {
+          wall.size = "big";
+          wall.model = Math.floor(random(0, 4));
+        }
+        else {
+          wall.size = "small";
+          wall.model = Math.floor(random(4, 9));
+        }
+
+        this.walls.push(wall);
+        this.spots.add(String([wall.x, wall.z]));
+      }
+    }
     
     // Setup trees
     this.trees = [];
@@ -170,11 +195,11 @@ class World {
       shroom.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       shroom.y = noise((shroom.x + size) * MOD, (shroom.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
 
-      if (shroom.y <= WATER_LEVEL) {
-        if (shroom.y > -TERRAINHEIGHT / 6) {
+      if (shroom.y <= WATER_LEVEL && !this.spots.has(String([shroom.x, shroom.z]))) {
+        if (shroom.y > -TERRAINHEIGHT / 8) {
           shroom.model = "tall";
         }
-        else if (shroom.y > -TERRAINHEIGHT / 3) {
+        else if (shroom.y > -TERRAINHEIGHT / 4) {
           shroom.model = "round";
         }
         else {
@@ -182,9 +207,9 @@ class World {
         }
 
         this.shrooms.push(shroom);
+        this.spots.add(String([shroom.x, shroom.z]));
       }
     }
-    
 
     // Setup grass
     this.grass = [];
@@ -214,7 +239,7 @@ async function setup() {
     "world"
   );
   
-  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], sky: -1, chat: [] });
+  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], walls: [], sky: -1, chat: [] });
   my = await partyLoadMyShared(my);
   guests = await partyLoadGuestShareds();
 
@@ -238,10 +263,28 @@ async function setup() {
     tall: await loadModel("assets/shrooms_tall.obj", true),
   };
 
+  shroomHeights = {
+    flat: shroomModels.flat.calculateBoundingBox().size.y * 2 / 5,
+    round: shroomModels.round.calculateBoundingBox().size.y * 2 / 5,
+    tall: shroomModels.tall.calculateBoundingBox().size.y * 2 / 5,
+  };
+
   treeModel = {
     trunk: await loadModel("assets/MapleTreeStem.obj"),
     leaves: await loadModel("assets/MapleTreeLeaves.obj"),
   };
+
+  wallModels = {
+    big: [],
+    small: [],
+  };
+
+  for (let i = 0; i < 4; i++) {
+    wallModels.big.push(await loadModel(`assets/wall_${i}.obj`));
+  }
+  for (let i = 4; i < 9; i++) {
+    wallModels.small.push(await loadModel(`assets/wall_${i}.obj`));
+  }
 
   font = await loadFont("assets/Genjibold.otf");
 
@@ -254,7 +297,7 @@ async function setup() {
   grassColor = color(50, 110, 30);
 
   shroomColors.tall = color(69, 77, 33);
-  shroomColors.round = color(219, 13, 27);
+  shroomColors.round = color(97, 33, 38);
   shroomColors.flat = color(184, 145, 94);
   
   treeColors.trunk = color(80, 50, 10);
@@ -282,6 +325,7 @@ async function setup() {
     shared.shrooms = world.shrooms;
     shared.rocks = world.rocks;
     shared.grass = world.grass;
+    shared.walls = world.walls;
   }
 
   my.color = COMMON_WEB_COLORS[Math.floor(Math.random() * COMMON_WEB_COLORS.length)];
@@ -558,6 +602,17 @@ function drawTerrain() {
     model(rockModels[rock.model]);
     pop();
   }
+
+  // Draw walls
+  for (let i = 0; i < shared.walls.length; i++) {
+    let wall = shared.walls[i];
+
+    push();
+    translate(wall.x, wall.y, wall.z);
+    fill(color(69, 71, 69));
+    model(wallModels[wall.size][wall.model]);
+    pop();
+  }
 }
 
 function drawFlora() {
@@ -585,6 +640,8 @@ function drawFlora() {
     push();
     translate(shared.shrooms[i].x, shared.shrooms[i].y, shared.shrooms[i].z);
     rotateX(180);
+    scale(0.6);
+    translate(0, shroomHeights[shared.shrooms[i].model], 0);
     fill(shroomColors[shared.shrooms[i].model]);
     model(shroomModels[shared.shrooms[i].model]);
     pop();

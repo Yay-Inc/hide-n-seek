@@ -12,11 +12,12 @@ A multiplayer 3D hide and seek game in a seed-generated world
 - Hide and seek functionality
 - Collisions with buildings and world border
 - HUD (done)
+- Sounds
+- Minimap
+- Different lobbies
 
 ## Nice to have:
 - Textures
 - Collisions with everything
-- Sounds
-- Minimap
 - Wind
-- Different lobbies
+- User-chosen skins, names, and colors
