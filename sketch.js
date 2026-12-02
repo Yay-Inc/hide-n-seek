@@ -281,26 +281,10 @@ async function setup() {
 
   for (let i = 0; i < 4; i++) {
     let wall = await loadModel(`assets/wall_${i}.obj`);
-    let offset = wall.calculateBoundingBox().offset;
-
-    for (let v = 0; v < wall.vertices.length; v++) {
-      wall.vertices[v].x -= offset.x;
-      wall.vertices[v].y -= offset.y;
-      wall.vertices[v].z -= offset.z;
-    }
-    
     wallModels.big.push(wall);
   }
   for (let i = 4; i < 9; i++) {
     let wall = await loadModel(`assets/wall_${i}.obj`);
-    let offset = wall.calculateBoundingBox().offset;
-
-    for (let v = 0; v < wall.vertices.length; v++) {
-      wall.vertices[v].x -= offset.x;
-      wall.vertices[v].y -= offset.y;
-      wall.vertices[v].z -= offset.z;
-    }
-    
     wallModels.small.push(wall);
   }
 
@@ -624,13 +608,19 @@ function drawTerrain() {
   // Draw walls
   for (let i = 0; i < shared.walls.length; i++) {
     let wall = shared.walls[i];
+    let bbox = wallModels[wall.size][wall.model].calculateBoundingBox();
 
     push();
+    // translate(wall.x - (bbox.min.x + bbox.max.x) / 2, wall.y - (bbox.min.y + bbox.max.y) / 2, wall.z - (bbox.min.z + bbox.max.z) / 2);
     translate(wall.x, wall.y, wall.z);
+    fill("red");
+    sphere(100);
     rotateX(180);
     scale(100);
     fill(color(69, wall.colorG, 69));
-    model(wallModels[wall.size][wall.model]);
+    //translate(bbox.offset.x, bbox.offset.y, bbox.offset.z)
+    box(bbox.size.x, bbox.size.y, bbox.size.z);
+    // model(wallModels[wall.size][wall.model]);
     pop();
   }
 }
