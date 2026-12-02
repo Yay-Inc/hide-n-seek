@@ -127,7 +127,7 @@ class World {
       wall.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       wall.y = noise((wall.x + size) * MOD, (wall.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
 
-      //wall.color = color(69, 71, 69);
+      wall.colorG = random(50, 90);
 
       if (!this.spots.has(String([wall.x, wall.z]))) {
         if (wall.y > -TERRAINHEIGHT / 8) {
@@ -136,7 +136,7 @@ class World {
         }
         else {
           wall.size = "small";
-          wall.model = Math.floor(random(4, 9));
+          wall.model = Math.floor(random(0, 5));
         }
 
         this.walls.push(wall);
@@ -280,10 +280,28 @@ async function setup() {
   };
 
   for (let i = 0; i < 4; i++) {
-    wallModels.big.push(await loadModel(`assets/wall_${i}.obj`));
+    let wall = await loadModel(`assets/wall_${i}.obj`);
+    let offset = wall.calculateBoundingBox().offset;
+
+    for (let v = 0; v < wall.vertices.length; v++) {
+      wall.vertices[v].x -= offset.x;
+      wall.vertices[v].y -= offset.y;
+      wall.vertices[v].z -= offset.z;
+    }
+    
+    wallModels.big.push(wall);
   }
   for (let i = 4; i < 9; i++) {
-    wallModels.small.push(await loadModel(`assets/wall_${i}.obj`));
+    let wall = await loadModel(`assets/wall_${i}.obj`);
+    let offset = wall.calculateBoundingBox().offset;
+
+    for (let v = 0; v < wall.vertices.length; v++) {
+      wall.vertices[v].x -= offset.x;
+      wall.vertices[v].y -= offset.y;
+      wall.vertices[v].z -= offset.z;
+    }
+    
+    wallModels.small.push(wall);
   }
 
   font = await loadFont("assets/Genjibold.otf");
@@ -609,7 +627,9 @@ function drawTerrain() {
 
     push();
     translate(wall.x, wall.y, wall.z);
-    fill(color(69, 71, 69));
+    rotateX(180);
+    scale(100);
+    fill(color(69, wall.colorG, 69));
     model(wallModels[wall.size][wall.model]);
     pop();
   }
