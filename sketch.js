@@ -80,7 +80,7 @@ let waterColor;
 let grassColor;
 let shroomColors = {};
 let treeColors = {};
-const TERRAINHEIGHT = 2000;
+const TERRAINHEIGHT = 3000;
 const WATER_LEVEL = 0;
 const TERRAINRES = 200;
 const MOD = 0.0002;
@@ -127,7 +127,7 @@ class World {
       wall.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       wall.y = noise((wall.x + size) * MOD, (wall.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
 
-      wall.colorG = random(50, 90);
+      wall.colorG = random(70, 90);
 
       if (!this.spots.has(String([wall.x, wall.z]))) {
         if (wall.y > -TERRAINHEIGHT / 8) {
@@ -608,19 +608,12 @@ function drawTerrain() {
   // Draw walls
   for (let i = 0; i < shared.walls.length; i++) {
     let wall = shared.walls[i];
-    let bbox = wallModels[wall.size][wall.model].calculateBoundingBox();
 
     push();
-    // translate(wall.x - (bbox.min.x + bbox.max.x) / 2, wall.y - (bbox.min.y + bbox.max.y) / 2, wall.z - (bbox.min.z + bbox.max.z) / 2);
     translate(wall.x, wall.y, wall.z);
-    fill("red");
-    sphere(100);
     rotateX(180);
-    scale(100);
-    fill(color(69, wall.colorG, 69));
-    //translate(bbox.offset.x, bbox.offset.y, bbox.offset.z)
-    box(bbox.size.x, bbox.size.y, bbox.size.z);
-    // model(wallModels[wall.size][wall.model]);
+    fill(color(70, wall.colorG, 70));
+    model(wallModels[wall.size][wall.model]);
     pop();
   }
 }
