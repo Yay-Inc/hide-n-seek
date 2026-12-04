@@ -2,7 +2,6 @@
 // Asher Waldschmidt
 // 2026-27
 
-
 // Where I got sky equirectangular photos: https://www.philohome.com/skycollec/skycollec.htm
 // 3d Models are from OpenGameArt.org and Free3D.com, but I edited them in blender
 
@@ -38,7 +37,7 @@ let treeModel;
 let shroomModels;
 let shroomHeights;
 let rockModels = [];
-let wallModels;
+let wallModels = { big: [], small: [], };
 let titleModel;
 let font;
 
@@ -80,10 +79,19 @@ let waterColor;
 let grassColor;
 let shroomColors = {};
 let treeColors = {};
-const TERRAINHEIGHT = 3000;
+const TERRAINHEIGHT = 4000;
 const WATER_LEVEL = 0;
 const TERRAINRES = 200;
 const MOD = 0.0002;
+
+class CollisionPoint {
+  constructor(x, y, z, radius) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.radius = radius;
+  }
+}
 
 class World {
   constructor(size) {
@@ -113,6 +121,9 @@ class World {
     terrain.computeNormals();
     this.terrain = terrain;
 
+    // Collision checklist
+    this.collisonPoints = [];
+
     // Making sure no two things are in the same spot
     this.spots = new Set();
 
@@ -126,6 +137,8 @@ class World {
       wall.x = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       wall.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       wall.y = noise((wall.x + size) * MOD, (wall.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
+
+      wall.yaw = random(360);
 
       wall.colorG = random(70, 90);
 
@@ -151,14 +164,22 @@ class World {
     // Add trees with random dimensions, only above water level
     for (let i = 0; i < numTree; i++) {
       let tree = {};
-      tree.scale = random(800, 1500) / treeModel.trunk.calculateBoundingBox().size.y;
+      
+      let height = random(800, 1500);
+      tree.scale = height / treeModel.trunk.calculateBoundingBox().size.y;
       
       tree.x = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       tree.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       tree.y = noise((tree.x + size) * MOD, (tree.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
+
+      tree.yaw = random(360);
+
       if (tree.y <= WATER_LEVEL && !this.spots.has(String([tree.x, tree.z]))) {
         this.trees.push(tree);
         this.spots.add(String([tree.x, tree.z]));
+
+        // Add 3 collision points: bottom, middle, top of trunk
+        this.collisonPoints.push(new CollisionPoint(tree.x, tree.y, tree.z, 100), new CollisionPoint(tree.x, tree.y - height / 2, tree.z, 100), new CollisionPoint(tree.x, tree.y - height, tree.z, 100));
       }
     }
 
@@ -175,11 +196,19 @@ class World {
       rock.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       rock.y = noise((rock.x + size) * MOD, (rock.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
 
+      rock.yaw = random(360);
+
       rock.shade = random(70, 130);
       
       if (!this.spots.has(String([rock.x, rock.z]))) {
         this.rocks.push(rock);
         this.spots.add(String([rock.x, rock.z]));
+
+        // Add a big collision point at center
+        let rotated = createVector(0, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100);
+        rotated.rotate(rock.yaw);
+
+        this.collisonPoints.push(new CollisionPoint(rock.x + rotated.x, rock.y, rock.z + rotated.y, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100));
       }
     }
 
@@ -194,6 +223,8 @@ class World {
       shroom.x = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       shroom.z = Math.floor(random(-size / TERRAINRES, size / TERRAINRES)) * TERRAINRES;
       shroom.y = noise((shroom.x + size) * MOD, (shroom.z + size) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
+
+      shroom.yaw = random(360);
 
       if (shroom.y <= WATER_LEVEL && !this.spots.has(String([shroom.x, shroom.z]))) {
         if (shroom.y > -TERRAINHEIGHT / 8) {
@@ -223,6 +254,8 @@ class World {
           blade.x = i;
           blade.y = ground;
           blade.z = j;
+
+          blade.yaw = random(360);
           
           this.grass.push(blade);
         }
@@ -239,7 +272,7 @@ async function setup() {
     "world"
   );
   
-  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], walls: [], sky: -1, chat: [] });
+  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], walls: [], collisonPoints: [], sky: -1, chat: [] });
   my = await partyLoadMyShared(my);
   guests = await partyLoadGuestShareds();
 
@@ -272,11 +305,6 @@ async function setup() {
   treeModel = {
     trunk: await loadModel("assets/MapleTreeStem.obj"),
     leaves: await loadModel("assets/MapleTreeLeaves.obj"),
-  };
-
-  wallModels = {
-    big: [],
-    small: [],
   };
 
   for (let i = 0; i < 4; i++) {
@@ -328,6 +356,7 @@ async function setup() {
     shared.rocks = world.rocks;
     shared.grass = world.grass;
     shared.walls = world.walls;
+    shared.collisonPoints = world.collisonPoints;
   }
 
   my.color = COMMON_WEB_COLORS[Math.floor(Math.random() * COMMON_WEB_COLORS.length)];
@@ -566,6 +595,9 @@ function scene() {
   drawFlora();
   drawPeople();
   drawWater();
+  if (keyIsDown("f")) {
+    drawCollisionPoints();
+  }
 }
 
 function drawSky() {
@@ -599,6 +631,7 @@ function drawTerrain() {
     
     push();
     translate(rock.x, rock.y, rock.z);
+    rotateY(rock.yaw);
     fill(rock.shade);
     scale(100);
     model(rockModels[rock.model]);
@@ -612,6 +645,7 @@ function drawTerrain() {
     push();
     translate(wall.x, wall.y, wall.z);
     rotateX(180);
+    rotateY(wall.yaw);
     fill(color(70, wall.colorG, 70));
     model(wallModels[wall.size][wall.model]);
     pop();
@@ -627,6 +661,7 @@ function drawFlora() {
     push();
     translate(tree.x, tree.y, tree.z);
     rotateX(180);
+    rotateY(tree.yaw);
     scale(tree.scale);
     fill(treeColors.trunk);
     model(treeModel.trunk);
@@ -640,20 +675,29 @@ function drawFlora() {
 
   // Draw mushrooms
   for (let i = 0; i < shared.shrooms.length; i++) {
+    let shroom = shared.shrooms[i];
+
+    // Get in position
     push();
-    translate(shared.shrooms[i].x, shared.shrooms[i].y, shared.shrooms[i].z);
+    translate(shroom.x, shroom.y, shroom.z);
     rotateX(180);
+
+    // Make height right based off model
     scale(0.6);
-    translate(0, shroomHeights[shared.shrooms[i].model], 0);
-    fill(shroomColors[shared.shrooms[i].model]);
-    model(shroomModels[shared.shrooms[i].model]);
+    translate(0, shroomHeights[shroom.model], 0);
+    rotateY(shroom.yaw);
+    fill(shroomColors[shroom.model]);
+    model(shroomModels[shroom.model]);
     pop();
   }
 
   // Draw grass
   for (let i = 0; i < shared.grass.length; i++) {
+    let blade = shared.grass[i];
+
     push();
-    translate(shared.grass[i].x, shared.grass[i].y, shared.grass[i].z);
+    translate(blade.x, blade.y, blade.z);
+    rotateY(blade.yaw);
     fill(grassColor);
     model(grassModel);
     pop();
@@ -714,6 +758,16 @@ function drawWater() {
       translate(0, 0, PLAYER_SIZE * ALT_CAMERA_DISTANCE - 30);
       plane(10000);
     }
+    pop();
+  }
+}
+
+function drawCollisionPoints() {
+  for (let point of shared.collisonPoints) {
+    push();
+    translate(point.x, point.y, point.z);
+    fill("red");
+    sphere(point.radius);
     pop();
   }
 }
@@ -838,9 +892,8 @@ function checkCollision(x, y, z, dx, dy, dz) {
   let fixedMovement = createVector(dx, dy, dz);
   
   // Check sky
-  if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE - 500) {
-    
-    let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE - 500), 0);
+  if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
+    let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
     toInsideSky.setHeading(180 + createVector(x, z).heading());
     fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
     

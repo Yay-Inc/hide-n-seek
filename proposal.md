@@ -6,11 +6,11 @@ A multiplayer 3D hide and seek game in a seed-generated world
 ## Needs to have:
 - Movement (done)
 - World border (done)
-- Generated world (almost done)
+- Generated world, all based on seed
 - Game chat (done)
 - Multiplayer (done)
 - Hide and seek functionality
-- Collisions with buildings and world border
+- Collisions with buildings and world border - for camera as well
 - HUD (done)
 - Sounds
 - Minimap
