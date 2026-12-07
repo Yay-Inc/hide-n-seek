@@ -178,8 +178,10 @@ class World {
         this.trees.push(tree);
         this.spots.add(String([tree.x, tree.z]));
 
-        // Add 3 collision points: bottom, middle, top of trunk
-        this.collisonPoints.push(new CollisionPoint(tree.x, tree.y, tree.z, 100), new CollisionPoint(tree.x, tree.y - height / 2, tree.z, 100), new CollisionPoint(tree.x, tree.y - height, tree.z, 100));
+        // Add multiple collision point throughout
+        for (let p = 0; p <= Math.floor(height / PLAYER_SIZE); p++) {
+          this.collisonPoints.push(new CollisionPoint(tree.x, tree.y - p * PLAYER_SIZE, tree.z, 20));
+        }
       }
     }
 
@@ -205,10 +207,7 @@ class World {
         this.spots.add(String([rock.x, rock.z]));
 
         // Add a big collision point at center
-        let rotated = createVector(0, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100);
-        rotated.rotate(rock.yaw);
-
-        this.collisonPoints.push(new CollisionPoint(rock.x + rotated.x, rock.y, rock.z + rotated.y, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100));
+        this.collisonPoints.push(new CollisionPoint(rock.x, rock.y, rock.z, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100));
       }
     }
 
