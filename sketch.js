@@ -63,6 +63,7 @@ const PLAYER_SIZE = 100;
 let speedX = 0;
 let speedY = 0;
 let speedZ = 0;
+let onGround = false;
 
 let cam;
 let cam2;
@@ -468,6 +469,7 @@ function checkMoveInput() {
   const ground = noise((my.x + RENDER_DISTANCE) * MOD, (my.z + RENDER_DISTANCE) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
   
   let accelX = 0;
+  let accelY = 1;
   let accelZ = 0;
 
   if (!chatting) {
@@ -489,7 +491,7 @@ function checkMoveInput() {
     }
     
     // Jump
-    if (keyIsDown("Space") && my.y >= ground - 20) {
+    if (keyIsDown("Space") && onGround) {
       speedY = JUMP_SPEED;
     }
   }
@@ -499,6 +501,7 @@ function checkMoveInput() {
   rotated.rotate(my.pan - 90);
 
   speedX = lerp(speedX, rotated.x, MOVE_LERP);
+  speedY += accelY;
   speedZ = lerp(speedZ, rotated.y, MOVE_LERP);
 
   // Check for collisions
@@ -509,13 +512,31 @@ function checkMoveInput() {
   my.z += fixedMovement.z;
 
   // Essentially gravity
-  if (my.y < ground) {
-    speedY += 1;
+  // if (my.y < ground) {
+  //   speedY += 1;
+  // }
+  // else {
+  //   speedY = 0;
+  //   my.y = ground;
+  // }
+}
+
+function checkCollision(x, y, z, dx, dy, dz) {
+  let fixedMovement = createVector(dx, dy, dz);
+  
+  // Check sky
+  if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
+    let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
+    toInsideSky.setHeading(180 + createVector(x, z).heading());
+    fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
+    
+    skyCollide = true;
   }
   else {
-    speedY = 0;
-    my.y = ground;
+    skyCollide = false;
   }
+  
+  return fixedMovement;
 }
 
 function updateCam() {
@@ -885,22 +906,4 @@ function drawOnlineList() {
       text(guest.color.charAt(0).toUpperCase() + guest.color.slice(1), 0, 0);
     }
   }
-}
-
-function checkCollision(x, y, z, dx, dy, dz) {
-  let fixedMovement = createVector(dx, dy, dz);
-  
-  // Check sky
-  if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
-    let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
-    toInsideSky.setHeading(180 + createVector(x, z).heading());
-    fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
-    
-    skyCollide = true;
-  }
-  else {
-    skyCollide = false;
-  }
-  
-  return fixedMovement;
 }
