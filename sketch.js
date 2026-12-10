@@ -85,15 +85,6 @@ const WATER_LEVEL = 0;
 const TERRAINRES = 200;
 const MOD = 0.0002;
 
-class CollisionPoint {
-  constructor(x, y, z, radius) {
-    this.x = x;
-    this.y = y;
-    this.z = z;
-    this.radius = radius;
-  }
-}
-
 class World {
   constructor(size) {
     // Generate terrain
@@ -501,8 +492,14 @@ function checkMoveInput() {
   rotated.rotate(my.pan - 90);
 
   speedX = lerp(speedX, rotated.x, MOVE_LERP);
+  if (Math.abs(speedX) < 0.001) {
+    speedX = 0;
+  }
   speedY += accelY;
   speedZ = lerp(speedZ, rotated.y, MOVE_LERP);
+  if (Math.abs(speedZ) < 0.001) {
+    speedZ = 0;
+  }
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
@@ -512,31 +509,80 @@ function checkMoveInput() {
   my.z += fixedMovement.z;
 
   // Essentially gravity
-  // if (my.y < ground) {
-  //   speedY += 1;
-  // }
-  // else {
-  //   speedY = 0;
-  //   my.y = ground;
-  // }
+  if (my.y < ground) {
+    speedY += 1;
+  }
+  else {
+    speedY = 0;
+    my.y = ground;
+  }
+}
+
+class CollisionPoint {
+  constructor(x, y, z, radius) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.radius = radius;
+  }
 }
 
 function checkCollision(x, y, z, dx, dy, dz) {
-  let fixedMovement = createVector(dx, dy, dz);
+  // let fixedMovement = createVector(dx, dy, dz);
   
-  // Check sky
-  if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
-    let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
-    toInsideSky.setHeading(180 + createVector(x, z).heading());
-    fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
+  // // Check sky
+  // if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
+  //   let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
+  //   toInsideSky.setHeading(180 + createVector(x, z).heading());
+  //   fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
     
-    skyCollide = true;
-  }
-  else {
-    skyCollide = false;
-  }
+  //   skyCollide = true;
+  // }
+  // else {
+  //   skyCollide = false;
+  // }
   
-  return fixedMovement;
+  // return fixedMovement;
+
+  let p1 = createVector(x, y, z);
+
+  for (const colPoint of shared.collisonPoints) {
+    // distance from center of collision point
+    let fx = p1.x - colPoint.x;
+    let fy = p1.y - colPoint.y;
+    let fz = p1.z - colPoint.z;
+
+    // this math was thought up by Mr. Schellenberg
+    let a = dx * dx + dy * dy + dz * dz;
+    let b = 2 * fx * dx + 2 * fy * dy + 2 * fz * dz;
+    let c = fx * fx + fy * fy + fz * fz - colPoint.radius * colPoint.radius;
+
+    // progress along line where intersections are (these could be undefined)
+    let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / 2 * a;
+    let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / 2 * a;
+
+    if (tPlus || tMinus) {
+      if (!tMinus) {
+        dx = dx * tPlus;
+        dy = dy * tPlus;
+        dz = dz * tPlus;
+      }
+      else if (!tPlus) {
+        dx = dx * tMinus;
+        dy = dy * tMinus;
+        dz = dz * tMinus;
+      }
+      else {
+        let t = Math.min(tPlus, tMinus);
+        dx = dx * t;
+        dy = dy * t;
+        dz = dz * t;
+      }
+    }
+  }
+
+  console.log(dx, dy, dz);
+  return createVector(dx, dy, dz);
 }
 
 function updateCam() {
