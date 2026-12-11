@@ -482,7 +482,7 @@ function checkMoveInput() {
     }
     
     // Jump
-    if (keyIsDown("Space") && onGround) {
+    if (keyIsDown("Space") && my.y === ground) {
       speedY = JUMP_SPEED;
     }
   }
@@ -560,28 +560,33 @@ function checkCollision(x, y, z, dx, dy, dz) {
     // progress along line where intersections are (these could be undefined)
     let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / 2 * a;
     let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / 2 * a;
-
-    if (tPlus || tMinus) {
+    
+    let t = 1;
+    
+    // find appropriate t if any
+    if ((tPlus || tMinus) && (tPlus <= t && tPlus >= 0 || tMinus <= t && tMinus >= 0)) {
       if (!tMinus) {
-        dx = dx * tPlus;
-        dy = dy * tPlus;
-        dz = dz * tPlus;
+        t = tPlus;
+
       }
       else if (!tPlus) {
-        dx = dx * tMinus;
-        dy = dy * tMinus;
-        dz = dz * tMinus;
+        t = tMinus;
       }
       else {
-        let t = Math.min(tPlus, tMinus);
-        dx = dx * t;
-        dy = dy * t;
-        dz = dz * t;
+        t = Math.min(tPlus, tMinus);
       }
     }
+
+    if (t !== 1) {
+      console.log(t);
+    }
+
+    // apply progress
+    dx *= t;
+    dy *= t;
+    dz *= t;
   }
 
-  console.log(dx, dy, dz);
   return createVector(dx, dy, dz);
 }
 
