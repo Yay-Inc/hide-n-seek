@@ -172,7 +172,7 @@ class World {
 
         // Add multiple collision point throughout
         for (let p = 0; p <= Math.floor(height / PLAYER_SIZE); p++) {
-          this.collisonPoints.push(new CollisionPoint(tree.x, tree.y - p * PLAYER_SIZE, tree.z, 20));
+          this.collisonPoints.push(new CollisionPoint(tree.x, tree.y - p * PLAYER_SIZE, tree.z, 20 + PLAYER_SIZE / 5));
         }
       }
     }
@@ -199,7 +199,7 @@ class World {
         this.spots.add(String([rock.x, rock.z]));
 
         // Add a big collision point at center
-        this.collisonPoints.push(new CollisionPoint(rock.x, rock.y, rock.z, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100));
+        this.collisonPoints.push(new CollisionPoint(rock.x, rock.y, rock.z, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100 + PLAYER_SIZE / 5));
       }
     }
 
@@ -457,10 +457,8 @@ function windowResized() {
 }
 
 function checkMoveInput() {
-  const ground = noise((my.x + RENDER_DISTANCE) * MOD, (my.z + RENDER_DISTANCE) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
-  
   let accelX = 0;
-  let accelY = 1;
+  let accelY = 1; // gravity
   let accelZ = 0;
 
   if (!chatting) {
@@ -482,7 +480,7 @@ function checkMoveInput() {
     }
     
     // Jump
-    if (keyIsDown("Space") && my.y === ground) {
+    if (keyIsDown("Space") && onGround) {
       speedY = JUMP_SPEED;
     }
   }
@@ -492,30 +490,24 @@ function checkMoveInput() {
   rotated.rotate(my.pan - 90);
 
   speedX = lerp(speedX, rotated.x, MOVE_LERP);
-  if (Math.abs(speedX) < 0.001) {
-    speedX = 0;
-  }
+  // if (Math.abs(speedX) < 0.01) {
+  //   speedX = 0;
+  // }
   speedY += accelY;
   speedZ = lerp(speedZ, rotated.y, MOVE_LERP);
-  if (Math.abs(speedZ) < 0.001) {
-    speedZ = 0;
-  }
+  // if (Math.abs(speedZ) < 0.01) {
+  //   speedZ = 0;
+  // }
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
+  // speedX = fixedMovement.x;
+  // speedY = fixedMovement.y;
+  // speedZ = fixedMovement.z;
 
   my.x += fixedMovement.x;
   my.y += fixedMovement.y;
   my.z += fixedMovement.z;
-
-  // Essentially gravity
-  if (my.y < ground) {
-    speedY += 1;
-  }
-  else {
-    speedY = 0;
-    my.y = ground;
-  }
 }
 
 class CollisionPoint {
@@ -528,6 +520,18 @@ class CollisionPoint {
 }
 
 function checkCollision(x, y, z, dx, dy, dz) {
+  const og = dx;
+
+  // ground collision
+  const ground = noise((x + dx + RENDER_DISTANCE) * MOD, (z + dz + RENDER_DISTANCE) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
+  if (y + dy >= ground) {
+    onGround = true;
+    dy = ground - y;
+  }
+  else {
+    onGround = false;
+  }
+  
   // let fixedMovement = createVector(dx, dy, dz);
   
   // // Check sky
@@ -544,8 +548,9 @@ function checkCollision(x, y, z, dx, dy, dz) {
   
   // return fixedMovement;
 
-  let p1 = createVector(x, y, z);
+  const p1 = createVector(x, y, z);
 
+  // object collisions
   for (const colPoint of shared.collisonPoints) {
     // distance from center of collision point
     let fx = p1.x - colPoint.x;
@@ -558,33 +563,32 @@ function checkCollision(x, y, z, dx, dy, dz) {
     let c = fx * fx + fy * fy + fz * fz - colPoint.radius * colPoint.radius;
 
     // progress along line where intersections are (these could be undefined)
-    let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / 2 * a;
-    let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / 2 * a;
-    
-    let t = 1;
+    let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
     
     // find appropriate t if any
-    if ((tPlus || tMinus) && (tPlus <= t && tPlus >= 0 || tMinus <= t && tMinus >= 0)) {
-      if (!tMinus) {
-        t = tPlus;
-
-      }
-      else if (!tPlus) {
-        t = tMinus;
-      }
-      else {
-        t = Math.min(tPlus, tMinus);
-      }
+    if (!tPlus || tPlus < 0 || tPlus > 1) {
+      tPlus = 1;
+    }
+    if (!tMinus || tMinus < 0 || tMinus > 1) {
+      tMinus = 1;
     }
 
-    if (t !== 1) {
-      console.log(t);
+    let t = Math.min(tPlus, tMinus);
+
+    if (t < 0.001) {
+      t = 0;
     }
 
     // apply progress
     dx *= t;
     dy *= t;
     dz *= t;
+  }
+
+  if (og !== dx) {
+    // console.log(Math.round(og * 100) / 100, Math.round(dx * 100) / 100);
+    console.log(og, dx);
   }
 
   return createVector(dx, dy, dz);
