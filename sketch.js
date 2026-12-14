@@ -45,16 +45,6 @@ let paused = true;
 let chatting = false;
 let message = "";
 
-let my = { 
-  x: 0, 
-  y: 0, 
-  z: 0, 
-  fov: 75, 
-  pan: 90, 
-  tilt: 0, 
-  color: "black",
-};
-
 const RUN_SPEED = 20;
 const WALK_SPEED = 8;
 const JUMP_SPEED = -20;
@@ -84,6 +74,16 @@ const TERRAINHEIGHT = 4000;
 const WATER_LEVEL = 0;
 const TERRAINRES = 200;
 const MOD = 0.0002;
+
+let my = { 
+  x: 0, 
+  y: 0, 
+  z: 0, 
+  fov: 75, 
+  pan: 90, 
+  tilt: 0, 
+  color: "black",
+};
 
 class World {
   constructor(size) {
@@ -490,20 +490,20 @@ function checkMoveInput() {
   rotated.rotate(my.pan - 90);
 
   speedX = lerp(speedX, rotated.x, MOVE_LERP);
-  // if (Math.abs(speedX) < 0.01) {
-  //   speedX = 0;
-  // }
+  if (Math.abs(speedX) < 0.001) {
+    speedX = 0;
+  }
   speedY += accelY;
   speedZ = lerp(speedZ, rotated.y, MOVE_LERP);
-  // if (Math.abs(speedZ) < 0.01) {
-  //   speedZ = 0;
-  // }
+  if (Math.abs(speedZ) < 0.001) {
+    speedZ = 0;
+  }
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
-  // speedX = fixedMovement.x;
-  // speedY = fixedMovement.y;
-  // speedZ = fixedMovement.z;
+  speedX = fixedMovement.x;
+  speedY = fixedMovement.y;
+  speedZ = fixedMovement.z;
 
   my.x += fixedMovement.x;
   my.y += fixedMovement.y;
@@ -553,24 +553,22 @@ function checkCollision(x, y, z, dx, dy, dz) {
   // object collisions
   for (const colPoint of shared.collisonPoints) {
     // distance from center of collision point
-    let fx = p1.x - colPoint.x;
-    let fy = p1.y - colPoint.y;
-    let fz = p1.z - colPoint.z;
+    let f = createVector(p1.x - colPoint.x, p1.y - colPoint.y, p1.z - colPoint.z);
 
     // this math was thought up by Mr. Schellenberg
     let a = dx * dx + dy * dy + dz * dz;
-    let b = 2 * fx * dx + 2 * fy * dy + 2 * fz * dz;
-    let c = fx * fx + fy * fy + fz * fz - colPoint.radius * colPoint.radius;
+    let b = 2 * f.x * dx + 2 * f.y * dy + 2 * f.z * dz;
+    let c = f.x * f.x + f.y * f.y + f.z * f.z - colPoint.radius * colPoint.radius;
 
     // progress along line where intersections are (these could be undefined)
     let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
     let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
     
     // find appropriate t if any
-    if (!tPlus || tPlus < 0 || tPlus > 1) {
+    if (!tPlus || tPlus > 1 || f.mag() >= colPoint.radius && tPlus < 0) {
       tPlus = 1;
     }
-    if (!tMinus || tMinus < 0 || tMinus > 1) {
+    if (!tMinus|| tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
       tMinus = 1;
     }
 
@@ -579,11 +577,20 @@ function checkCollision(x, y, z, dx, dy, dz) {
     if (t < 0.001) {
       t = 0;
     }
+    
+    if (t !== 1) {
+      t -= 0.01;
+    }
 
     // apply progress
-    dx *= t;
-    dy *= t;
-    dz *= t;
+    if (t !== 1 && y < colPoint.y - colPoint.radius / 3) {
+      dy *= t;
+      onGround = true;
+    }
+    else {
+      dx *= t;
+      dz *= t;
+    }
   }
 
   if (og !== dx) {
