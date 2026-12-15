@@ -77,7 +77,7 @@ const MOD = 0.0002;
 
 let my = { 
   x: 0, 
-  y: 0, 
+  y: -TERRAINHEIGHT, 
   z: 0, 
   fov: 75, 
   pan: 90, 
@@ -505,9 +505,9 @@ function checkMoveInput() {
   speedY = fixedMovement.y;
   speedZ = fixedMovement.z;
 
-  my.x += fixedMovement.x;
-  my.y += fixedMovement.y;
-  my.z += fixedMovement.z;
+  my.x += speedX;
+  my.y += speedY;
+  my.z += speedZ;
 }
 
 class CollisionPoint {
@@ -520,9 +520,7 @@ class CollisionPoint {
 }
 
 function checkCollision(x, y, z, dx, dy, dz) {
-  const og = dx;
-
-  // ground collision
+// ground collision
   const ground = noise((x + dx + RENDER_DISTANCE) * MOD, (z + dz + RENDER_DISTANCE) * MOD) * TERRAINHEIGHT - TERRAINHEIGHT / 2;
   if (y + dy >= ground) {
     onGround = true;
@@ -568,19 +566,25 @@ function checkCollision(x, y, z, dx, dy, dz) {
     if (!tPlus || tPlus > 1 || f.mag() >= colPoint.radius && tPlus < 0) {
       tPlus = 1;
     }
-    if (!tMinus|| tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
+    if (!tMinus || tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
       tMinus = 1;
     }
 
-    let t = Math.min(tPlus, tMinus);
+    let t;
+    if (Math.abs(tPlus) < Math.abs(tMinus)) {
+      t = tPlus;
+    }
+    else {
+      t = tMinus;
+    }
 
-    if (t < 0.001) {
-      t = 0;
-    }
+    // if (Math.abs(t) < 0.001) {
+    //   t = 0;
+    // }
     
-    if (t !== 1) {
-      t -= 0.01;
-    }
+    // if (t !== 1) {
+    //   t -= 0.01;
+    // }
 
     // apply progress
     if (t !== 1 && y < colPoint.y - colPoint.radius / 3) {
@@ -591,11 +595,10 @@ function checkCollision(x, y, z, dx, dy, dz) {
       dx *= t;
       dz *= t;
     }
-  }
 
-  if (og !== dx) {
-    // console.log(Math.round(og * 100) / 100, Math.round(dx * 100) / 100);
-    console.log(og, dx);
+    // dx *= t;
+    // dy *= t;
+    // dz *= t;
   }
 
   return createVector(dx, dy, dz);
