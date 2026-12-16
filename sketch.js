@@ -550,55 +550,93 @@ function checkCollision(x, y, z, dx, dy, dz) {
 
   // object collisions
   for (const colPoint of shared.collisonPoints) {
-    // distance from center of collision point
-    let f = createVector(p1.x - colPoint.x, p1.y - colPoint.y, p1.z - colPoint.z);
+    let di = createVector(p1.x + dx - colPoint.x, p1.y + dy - colPoint.y, p1.z + dz - colPoint.z);
 
-    // this math was thought up by Mr. Schellenberg
-    let a = dx * dx + dy * dy + dz * dz;
-    let b = 2 * f.x * dx + 2 * f.y * dy + 2 * f.z * dz;
-    let c = f.x * f.x + f.y * f.y + f.z * f.z - colPoint.radius * colPoint.radius;
-
-    // progress along line where intersections are (these could be undefined)
-    let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-    let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    let addX = 0;
+    let addY = 0;
+    let addZ = 0;
     
-    // find appropriate t if any
-    if (!tPlus || tPlus > 1 || f.mag() >= colPoint.radius && tPlus < 0) {
-      tPlus = 1;
-    }
-    if (!tMinus || tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
-      tMinus = 1;
+    if (di.mag() < colPoint.radius) {
+      if (y < colPoint.y - colPoint.radius / 3) {
+        addY = -1;
+      }
+      else {
+        addX = di.x - colPoint.x;
+        addZ = di.z - colPoint.z;
+      }
+
+      // this math was thought up by Mr. Schellenberg
+      let a = addX * addX + addY * addY + addZ * addZ;
+      let b = 2 * di.x * addX + 2 * di.y * addZ + 2 * di.z * addZ;
+      let c = di.x * di.x + di.y * di.y + di.z * di.z - colPoint.radius * colPoint.radius;
+
+      // progress along line where intersections are (these could be undefined)
+      let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+      let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+
+      let t;
+      if (Math.abs(tPlus) < Math.abs(tMinus)) {
+        t = tPlus;
+      }
+      else {
+        t = tMinus;
+      }
+
+      dx += addX * t;
+      dy += addY * t;
+      dz += addZ * t;
     }
 
-    let t;
-    if (Math.abs(tPlus) < Math.abs(tMinus)) {
-      t = tPlus;
-    }
-    else {
-      t = tMinus;
-    }
-
-    // if (Math.abs(t) < 0.001) {
-    //   t = 0;
-    // }
     
-    // if (t !== 1) {
-    //   t -= 0.01;
+    // // distance from center of collision point
+    // let f = createVector(p1.x - colPoint.x, p1.y - colPoint.y, p1.z - colPoint.z);
+
+    // // this math was thought up by Mr. Schellenberg
+    // let a = dx * dx + dy * dy + dz * dz;
+    // let b = 2 * f.x * dx + 2 * f.y * dy + 2 * f.z * dz;
+    // let c = f.x * f.x + f.y * f.y + f.z * f.z - colPoint.radius * colPoint.radius;
+
+    // // progress along line where intersections are (these could be undefined)
+    // let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    // let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    
+    // // find appropriate t if any
+    // if (!tPlus || tPlus > 1 || f.mag() >= colPoint.radius && tPlus < 0) {
+    //   tPlus = 1;
+    // }
+    // if (!tMinus || tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
+    //   tMinus = 1;
     // }
 
-    // apply progress
-    if (t !== 1 && y < colPoint.y - colPoint.radius / 3) {
-      dy *= t;
-      onGround = true;
-    }
-    else {
-      dx *= t;
-      dz *= t;
-    }
+    // let t;
+    // if (Math.abs(tPlus) < Math.abs(tMinus)) {
+    //   t = tPlus;
+    // }
+    // else {
+    //   t = tMinus;
+    // }
 
-    // dx *= t;
-    // dy *= t;
-    // dz *= t;
+    // // if (Math.abs(t) < 0.001) {
+    // //   t = 0;
+    // // }
+    
+    // // if (t !== 1) {
+    // //   t -= 0.01;
+    // // }
+
+    // // apply progress
+    // if (t !== 1 && y < colPoint.y - colPoint.radius / 3) {
+    //   dy *= t;
+    //   onGround = true;
+    // }
+    // else {
+    //   dx *= t;
+    //   dz *= t;
+    // }
+
+    // // dx *= t;
+    // // dy *= t;
+    // // dz *= t;
   }
 
   return createVector(dx, dy, dz);
