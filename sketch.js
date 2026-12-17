@@ -501,13 +501,13 @@ function checkMoveInput() {
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
-  speedX = fixedMovement.speed.x;
-  speedY = fixedMovement.speed.y;
-  speedZ = fixedMovement.speed.z;
+  speedX = fixedMovement.x;
+  speedY = fixedMovement.y;
+  speedZ = fixedMovement.z;
 
-  my.x += speedX + fixedMovement.tweak.x;
-  my.y += speedY + fixedMovement.tweak.y;
-  my.z += speedZ + fixedMovement.tweak.z;
+  my.x += speedX;
+  my.y += speedY;
+  my.z += speedZ;
 }
 
 class CollisionPoint {
@@ -529,42 +529,60 @@ function checkCollision(x, y, z, dx, dy, dz) {
   else {
     onGround = false;
   }
-  
-  // let fixedMovement = createVector(dx, dy, dz);
-  
-  // // Check sky
-  // if (dist(0, 0, 0, x, y, z) > RENDER_DISTANCE - PLAYER_SIZE * 6) {
-  //   let toInsideSky = createVector(dist(0, 0, 0, x, y, z) - (RENDER_DISTANCE - PLAYER_SIZE * 6), 0);
-  //   toInsideSky.setHeading(180 + createVector(x, z).heading());
-  //   fixedMovement.add(createVector(toInsideSky.x, 0, toInsideSky.y));
-    
-  //   skyCollide = true;
-  // }
-  // else {
-  //   skyCollide = false;
-  // }
-  
-  // return fixedMovement;
 
-  const p1 = createVector(x, y, z);
+  let si = createVector(x + dx, y + dy, z + dz);
   
-  let tweak = createVector(0, 0, 0);
+  // sky collision
+  if (si.mag() > RENDER_DISTANCE - PLAYER_SIZE * 6) {
+    let addX = si.x;
+    let addY = si.y;
+    let addZ = si.z;
+
+    // this math was thought up by Mr. Schellenberg
+    let a = addX * addX + addY * addY + addZ * addZ;
+    let b = 2 * si.x * addX + 2 * si.y * addY + 2 * si.z * addZ;
+    let c = si.x * si.x + si.y * si.y + si.z * si.z - (RENDER_DISTANCE - PLAYER_SIZE * 6) * (RENDER_DISTANCE - PLAYER_SIZE * 6);
+
+    // progress along line where intersections are (these could be undefined)
+    let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+
+    let t;
+    if (Math.abs(tPlus) < Math.abs(tMinus)) {
+      t = tPlus;
+    }
+    else {
+      t = tMinus;
+    }
+
+    dx += addX * t;
+    dy += addY * t;
+    dz += addZ * t;
+    
+    skyCollide = true;
+  }
+  else {
+    skyCollide = false;
+  }
 
   // object collisions
   for (const colPoint of shared.collisonPoints) {
-    let di = createVector(p1.x + dx - colPoint.x, p1.y + dy - colPoint.y, p1.z + dz - colPoint.z);
+    let di = createVector(x + dx - colPoint.x, y + dy - colPoint.y, z + dz - colPoint.z);
     
     if (di.mag() < colPoint.radius) {
       let addX = 0;
       let addY = 0;
       let addZ = 0;
 
-      if (y < colPoint.y - colPoint.radius / 3) {
-        addY = -1;
+      if (y < colPoint.y - colPoint.radius / 2 || y > colPoint.y + colPoint.radius / 2) {
+        addY = di.y;
+        if (y < colPoint.y - colPoint.radius / 2) {
+          onGround = true;
+        }
       }
       else {
-        addX = di.x - colPoint.x;
-        addZ = di.z - colPoint.z;
+        addX = di.x;
+        addZ = di.z;
       }
 
       // this math was thought up by Mr. Schellenberg
@@ -584,79 +602,18 @@ function checkCollision(x, y, z, dx, dy, dz) {
         t = tMinus;
       }
 
-      tweak.x += addX * t;
-      tweak.y += addY * t;
-      tweak.z += addZ * t;
+      dx += addX * t;
+      dy += addY * t;
+      dz += addZ * t;
     }
-
-    
-    // // distance from center of collision point
-    // let f = createVector(p1.x - colPoint.x, p1.y - colPoint.y, p1.z - colPoint.z);
-
-    // // this math was thought up by Mr. Schellenberg
-    // let a = dx * dx + dy * dy + dz * dz;
-    // let b = 2 * f.x * dx + 2 * f.y * dy + 2 * f.z * dz;
-    // let c = f.x * f.x + f.y * f.y + f.z * f.z - colPoint.radius * colPoint.radius;
-
-    // // progress along line where intersections are (these could be undefined)
-    // let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-    // let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-    
-    // // find appropriate t if any
-    // if (!tPlus || tPlus > 1 || f.mag() >= colPoint.radius && tPlus < 0) {
-    //   tPlus = 1;
-    // }
-    // if (!tMinus || tMinus > 1 || f.mag() >= colPoint.radius && tMinus < 0) {
-    //   tMinus = 1;
-    // }
-
-    // let t;
-    // if (Math.abs(tPlus) < Math.abs(tMinus)) {
-    //   t = tPlus;
-    // }
-    // else {
-    //   t = tMinus;
-    // }
-
-    // // if (Math.abs(t) < 0.001) {
-    // //   t = 0;
-    // // }
-    
-    // // if (t !== 1) {
-    // //   t -= 0.01;
-    // // }
-
-    // // apply progress
-    // if (t !== 1 && y < colPoint.y - colPoint.radius / 3) {
-    //   dy *= t;
-    //   onGround = true;
-    // }
-    // else {
-    //   dx *= t;
-    //   dz *= t;
-    // }
-
-    // // dx *= t;
-    // // dy *= t;
-    // // dz *= t;
   }
 
-  return { speed: createVector(dx, dy, dz), tweak: tweak };
+  return createVector(dx, dy, dz);
 }
 
 function updateCam() {
   cam.setPosition(my.x, my.y - PLAYER_SIZE, my.z);
   
-  // Rotate camera based on mouse movements
-  cam.pan(-movedX / 4 * sensitivity);
-  if (cam.centerY < 795 + my.y - PLAYER_SIZE && movedY > 0 || cam.centerY > -795 + my.y - PLAYER_SIZE && movedY < 0) {
-    cam.tilt(movedY / 4 * sensitivity);
-  }
-
-  // found this math here: https://editor.p5js.org/rjgilmour/sketches/DKDWmmvrm
-  my.pan = atan2(cam.eyeZ - cam.centerZ, cam.eyeX - cam.centerX);
-  my.tilt = atan2(cam.eyeY - cam.centerY, dist(cam.centerX, cam.centerZ, cam.eyeX, cam.eyeZ));
-
   // Update perspective
   if (keyIsDown("c") && !chatting) {
     cam.perspective(15, width / height, 10, RENDER_DISTANCE * 2);
@@ -664,6 +621,16 @@ function updateCam() {
   else {
     cam.perspective(my.fov, width / height, 10, RENDER_DISTANCE * 2);
   }
+
+  // Rotate camera based on mouse movements
+  cam.pan(-movedX / 4 * sensitivity);
+  if (cam.centerY < 795 + my.y - PLAYER_SIZE && movedY > 0 || cam.centerY > -795 + my.y - PLAYER_SIZE && movedY < 0) {
+    cam.tilt(movedY / 4 * sensitivity);
+  }
+
+  // found this math here: https://editor.p5js.org/rjgilmour/sketches/DKDWmmvrm
+  let pan = atan2(cam.eyeZ - cam.centerZ, cam.eyeX - cam.centerX);
+  let tilt = atan2(cam.eyeY - cam.centerY, dist(cam.centerX, cam.centerZ, cam.eyeX, cam.eyeZ));
 
   if (camMode === 1) {
     cam.move(0, 0, PLAYER_SIZE * ALT_CAMERA_DISTANCE);
@@ -679,7 +646,9 @@ function updateCam() {
   else {
     setCamera(cam);
   }
-  
+
+  my.pan = pan;
+  my.tilt = tilt;
 }
 
 function pauseScreen() {
