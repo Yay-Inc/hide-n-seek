@@ -501,13 +501,13 @@ function checkMoveInput() {
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
-  speedX = fixedMovement.x;
-  speedY = fixedMovement.y;
-  speedZ = fixedMovement.z;
+  speedX = fixedMovement.speed.x;
+  speedY = fixedMovement.speed.y;
+  speedZ = fixedMovement.speed.z;
 
-  my.x += speedX;
-  my.y += speedY;
-  my.z += speedZ;
+  my.x += speedX + fixedMovement.tweak.x;
+  my.y += speedY + fixedMovement.tweak.y;
+  my.z += speedZ + fixedMovement.tweak.z;
 }
 
 class CollisionPoint {
@@ -547,16 +547,18 @@ function checkCollision(x, y, z, dx, dy, dz) {
   // return fixedMovement;
 
   const p1 = createVector(x, y, z);
+  
+  let tweak = createVector(0, 0, 0);
 
   // object collisions
   for (const colPoint of shared.collisonPoints) {
     let di = createVector(p1.x + dx - colPoint.x, p1.y + dy - colPoint.y, p1.z + dz - colPoint.z);
-
-    let addX = 0;
-    let addY = 0;
-    let addZ = 0;
     
     if (di.mag() < colPoint.radius) {
+      let addX = 0;
+      let addY = 0;
+      let addZ = 0;
+
       if (y < colPoint.y - colPoint.radius / 3) {
         addY = -1;
       }
@@ -567,7 +569,7 @@ function checkCollision(x, y, z, dx, dy, dz) {
 
       // this math was thought up by Mr. Schellenberg
       let a = addX * addX + addY * addY + addZ * addZ;
-      let b = 2 * di.x * addX + 2 * di.y * addZ + 2 * di.z * addZ;
+      let b = 2 * di.x * addX + 2 * di.y * addY + 2 * di.z * addZ;
       let c = di.x * di.x + di.y * di.y + di.z * di.z - colPoint.radius * colPoint.radius;
 
       // progress along line where intersections are (these could be undefined)
@@ -582,9 +584,9 @@ function checkCollision(x, y, z, dx, dy, dz) {
         t = tMinus;
       }
 
-      dx += addX * t;
-      dy += addY * t;
-      dz += addZ * t;
+      tweak.x += addX * t;
+      tweak.y += addY * t;
+      tweak.z += addZ * t;
     }
 
     
@@ -639,7 +641,7 @@ function checkCollision(x, y, z, dx, dy, dz) {
     // // dz *= t;
   }
 
-  return createVector(dx, dy, dz);
+  return { speed: createVector(dx, dy, dz), tweak: tweak };
 }
 
 function updateCam() {
