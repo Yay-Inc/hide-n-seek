@@ -38,6 +38,7 @@ let shroomModels;
 let shroomHeights;
 let rockModels = [];
 let wallModels = { big: [], small: [], };
+const WALL_THICKNESS = 50;
 let titleModel;
 let font;
 
@@ -50,6 +51,7 @@ const WALK_SPEED = 8;
 const JUMP_SPEED = -20;
 const MOVE_LERP = 0.1;
 const PLAYER_SIZE = 100;
+const PLAYER_RADIUS = PLAYER_SIZE / 5;
 let speedX = 0;
 let speedY = 0;
 let speedZ = 0;
@@ -137,11 +139,24 @@ class World {
       if (!this.spots.has(String([wall.x, wall.z]))) {
         if (wall.y > -TERRAINHEIGHT / 8) {
           wall.size = "big";
-          wall.model = Math.floor(random(0, 4));
+          wall.model = Math.floor(random(0, 2));
+          
+          let bbox = wallModels.big[wall.model].calculateBoundingBox();
+          // add collision point
+          if (wall.model === 0) {
+            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "box", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, length: bbox.size.z + WALL_THICKNESS + PLAYER_RADIUS, height: bbox.size.y, yaw: wall.yaw }));
+          }
+          else {
+            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
+          }
         }
         else {
           wall.size = "small";
           wall.model = Math.floor(random(0, 5));
+
+          let bbox = wallModels.small[wall.model].calculateBoundingBox();
+          // add collision point
+          this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
         }
 
         this.walls.push(wall);
@@ -170,10 +185,8 @@ class World {
         this.trees.push(tree);
         this.spots.add(String([tree.x, tree.z]));
 
-        // Add multiple collision point throughout
-        for (let p = 0; p <= Math.floor(height / PLAYER_SIZE); p++) {
-          this.collisonPoints.push(new CollisionPoint(tree.x, tree.y - p * PLAYER_SIZE, tree.z, 20 + PLAYER_SIZE / 5));
-        }
+        // Add collision point
+        this.collisonPoints.push(new CollisionPoint(tree.x, tree.y, tree.z, "cylinder", { radius: 20 + PLAYER_RADIUS, height: height }));
       }
     }
 
@@ -199,7 +212,7 @@ class World {
         this.spots.add(String([rock.x, rock.z]));
 
         // Add a big collision point at center
-        this.collisonPoints.push(new CollisionPoint(rock.x, rock.y, rock.z, rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100 + PLAYER_SIZE / 5));
+        this.collisonPoints.push(new CollisionPoint(rock.x, rock.y, rock.z, "sphere", { radius: rockModels[rock.model].calculateBoundingBox().size.x / 2 * 100 + PLAYER_RADIUS }));
       }
     }
 
@@ -298,7 +311,7 @@ async function setup() {
     leaves: await loadModel("assets/MapleTreeLeaves.obj"),
   };
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4; i += 2) {
     let wall = await loadModel(`assets/wall_${i}.obj`);
     wallModels.big.push(wall);
   }
@@ -490,14 +503,10 @@ function checkMoveInput() {
   rotated.rotate(my.pan - 90);
 
   speedX = lerp(speedX, rotated.x, MOVE_LERP);
-  if (Math.abs(speedX) < 0.001) {
-    speedX = 0;
-  }
+
   speedY += accelY;
+
   speedZ = lerp(speedZ, rotated.y, MOVE_LERP);
-  if (Math.abs(speedZ) < 0.001) {
-    speedZ = 0;
-  }
 
   // Check for collisions
   let fixedMovement = checkCollision(my.x, my.y, my.z, speedX, speedY, speedZ);
@@ -511,11 +520,12 @@ function checkMoveInput() {
 }
 
 class CollisionPoint {
-  constructor(x, y, z, radius) {
+  constructor(x, y, z, type, sizeOb) {
     this.x = x;
     this.y = y;
     this.z = z;
-    this.radius = radius;
+    this.type = type;
+    this.sizeOb = sizeOb;
   }
 }
 
@@ -569,43 +579,146 @@ function checkCollision(x, y, z, dx, dy, dz) {
   for (const colPoint of shared.collisonPoints) {
     let di = createVector(x + dx - colPoint.x, y + dy - colPoint.y, z + dz - colPoint.z);
     
-    if (di.mag() < colPoint.radius) {
-      let addX = 0;
-      let addY = 0;
-      let addZ = 0;
+    if (colPoint.type === "sphere") {
+      if (di.mag() < colPoint.sizeOb.radius) {
+        let addX = 0;
+        let addY = 0;
+        let addZ = 0;
 
-      if (y < colPoint.y - colPoint.radius / 2 || y > colPoint.y + colPoint.radius / 2) {
-        addY = di.y;
-        if (y < colPoint.y - colPoint.radius / 2) {
+        if (y < colPoint.y - colPoint.sizeOb.radius / 2) {
+          addY = di.y;
           onGround = true;
         }
-      }
-      else {
-        addX = di.x;
-        addZ = di.z;
-      }
+        else if (y > colPoint.y + colPoint.sizeOb.radius / 2) {
+          addY = di.y;
+          addX = di.x;
+          addZ = di.z;
+        }
+        else {
+          addX = di.x;
+          addZ = di.z;
+        }
 
-      // this math was thought up by Mr. Schellenberg
-      let a = addX * addX + addY * addY + addZ * addZ;
-      let b = 2 * di.x * addX + 2 * di.y * addY + 2 * di.z * addZ;
-      let c = di.x * di.x + di.y * di.y + di.z * di.z - colPoint.radius * colPoint.radius;
+        // this math was thought up by Mr. Schellenberg
+        let a = addX * addX + addY * addY + addZ * addZ;
+        let b = 2 * di.x * addX + 2 * di.y * addY + 2 * di.z * addZ;
+        let c = di.x * di.x + di.y * di.y + di.z * di.z - colPoint.sizeOb.radius * colPoint.sizeOb.radius;
 
-      // progress along line where intersections are (these could be undefined)
-      let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-      let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+        // progress along line where intersections are (these could be undefined)
+        let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+        let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
 
-      let t;
-      if (Math.abs(tPlus) < Math.abs(tMinus)) {
-        t = tPlus;
+        let t;
+        if (Math.abs(tPlus) < Math.abs(tMinus)) {
+          t = tPlus;
+        }
+        else {
+          t = tMinus;
+        }
+
+        dx += addX * t;
+        dy += addY * t;
+        dz += addZ * t;
       }
-      else {
-        t = tMinus;
-      }
-
-      dx += addX * t;
-      dy += addY * t;
-      dz += addZ * t;
     }
+    else if (colPoint.type === "cylinder") {
+      if (dist(0, 0, di.x, di.z) < colPoint.sizeOb.radius && y + dy < colPoint.y && y + dy > colPoint.y - colPoint.sizeOb.height) {
+        let addX = di.x;
+        let addZ = di.z;
+
+        // this math was thought up by Mr. Schellenberg
+        let a = addX * addX + addZ * addZ;
+        let b = 2 * di.x * addX + 2 * di.z * addZ;
+        let c = di.x * di.x + di.z * di.z - colPoint.sizeOb.radius * colPoint.sizeOb.radius;
+
+        // progress along line where intersections are (these could be undefined)
+        let tPlus = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+        let tMinus = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+
+        let t;
+        if (Math.abs(tPlus) < Math.abs(tMinus)) {
+          t = tPlus;
+        }
+        else {
+          t = tMinus;
+        }
+
+        dx += addX * t;
+        dz += addZ * t;
+      }
+    }
+    else if (colPoint.type === "box") {
+      // if (Math.abs(y + dy - colPoint.y) < colPoint.sizeOb.height / 2) {
+      //   // now ri.y === di.z
+      //   let ri = createVector(x + dx - colPoint.x, z + dz - colPoint.z);
+      //   ri.rotate(-colPoint.sizeOb.yaw);
+
+      //   if (Math.abs(ri.x - colPoint.sizeOb.width / 2) < WALL_THICKNESS / 2 + PLAYER_RADIUS) {
+      //     let add = createVector((Math.abs(ri.x - colPoint.sizeOb.width / 2) / (ri.x - colPoint.sizeOb.width / 2)) * (WALL_THICKNESS / 2 + PLAYER_RADIUS - Math.abs(ri.x - colPoint.sizeOb.width / 2)), 0);
+      //     add.rotate(colPoint.sizeOb.yaw);
+      //     console.log(add);
+      //     dx += add.x;
+      //     dz += add.y;
+      //   }
+      //   if (Math.abs(ri.y - colPoint.sizeOb.length / 2) < WALL_THICKNESS / 2 + PLAYER_RADIUS) {
+      //     let add = createVector(0, (Math.abs(ri.y - colPoint.sizeOb.length / 2) / (ri.y - colPoint.sizeOb.length / 2)) * (WALL_THICKNESS / 2 + PLAYER_RADIUS - Math.abs(ri.y - colPoint.sizeOb.length / 2)));
+      //     add.rotate(colPoint.sizeOb.yaw);
+      //     console.log(add);
+      //     dx += add.x;
+      //     dz += add.y;
+      //   }
+      // }
+    }
+    else if (colPoint.type === "wall") {
+      if (y + dy <= colPoint.y + colPoint.sizeOb.height / 2 + PLAYER_SIZE && y + dy >= colPoint.y - colPoint.sizeOb.height / 2) {
+        // now ri.y === di.z etc
+        let ri = createVector(x + dx - colPoint.x, z + dz - colPoint.z);
+        let r = createVector(x - colPoint.x, z - colPoint.z);
+        ri.rotate(-colPoint.sizeOb.yaw);
+        r.rotate(-colPoint.sizeOb.yaw);
+
+        if ((ri.y > -(WALL_THICKNESS / 2 + PLAYER_RADIUS) && ri.y < WALL_THICKNESS / 2 + PLAYER_RADIUS || r.y > 0 && ri.y < 0 || r.y < 0 && ri.y > 0) && ri.x > -colPoint.sizeOb.width / 2 && ri.x < colPoint.sizeOb.width / 2) {
+          if (y >= colPoint.y + colPoint.sizeOb.height / 2 + PLAYER_SIZE) {
+            let addY = colPoint.sizeOb.height / 2 + PLAYER_SIZE - (y + dy - colPoint.y);
+            dy += addY;
+          }
+          else if (y <= colPoint.y - colPoint.sizeOb.height / 2) {
+            let addY = -colPoint.sizeOb.height / 2 - (y + dy - colPoint.y);
+            dy += addY;
+            onGround = true;
+          }
+          else {
+            let add = createVector(0, 0);
+            if (r.x >= colPoint.sizeOb.width / 2) {
+              add.x = colPoint.sizeOb.width / 2 - ri.x + 0.1;
+            }
+            else if (r.x <= -colPoint.sizeOb.width / 2) {
+              add.x = -colPoint.sizeOb.width / 2 - ri.x - 0.1;
+            }
+            if (r.y >= WALL_THICKNESS / 2 + PLAYER_RADIUS) {
+              add.y = WALL_THICKNESS / 2 + PLAYER_RADIUS - ri.y + 0.1;
+            }
+            else if (r.y <= -(WALL_THICKNESS / 2 + PLAYER_RADIUS)){
+              add.y = -(WALL_THICKNESS / 2 + PLAYER_RADIUS) - ri.y - 0.1;
+            }
+
+            add.rotate(colPoint.sizeOb.yaw);
+            dx += add.x;
+            dz += add.y;
+          }
+        }
+      }
+    }
+  }
+
+  if (Math.abs(dx) < 0.00001) {
+    dx = 0;
+  }
+  if (Math.abs(dy) < 0.00001) {
+    dy = 0;
+  }
+  if (Math.abs(dz) < 0.00001) {
+    dz = 0;
   }
 
   return createVector(dx, dy, dz);
@@ -689,7 +802,7 @@ function scene() {
   drawFlora();
   drawPeople();
   drawWater();
-  if (keyIsDown("f")) {
+  if (keyIsDown("f") && !chatting) {
     drawCollisionPoints();
   }
 }
@@ -807,7 +920,7 @@ function drawPeople() {
       // Body
       translate(guest.x, guest.y - PLAYER_SIZE / 2, guest.z);
       rotateY(-guest.pan + 180);
-      cylinder(PLAYER_SIZE / 5, PLAYER_SIZE);
+      cylinder(PLAYER_RADIUS, PLAYER_SIZE);
 
       // Head
       translate(0, -PLAYER_SIZE / 2, 0);
@@ -861,7 +974,20 @@ function drawCollisionPoints() {
     push();
     translate(point.x, point.y, point.z);
     fill("red");
-    sphere(point.radius);
+    if (point.type === "sphere") {
+      sphere(point.sizeOb.radius);
+    }
+    else if (point.type === "cylinder") {
+      cylinder(point.sizeOb.radius, point.sizeOb.height);
+    }
+    else if (point.type === "box") {
+      rotateY(-point.sizeOb.yaw);
+      box(point.sizeOb.width, point.sizeOb.height, point.sizeOb.length);
+    }
+    else if (point.type === "wall") {
+      rotateY(-point.sizeOb.yaw);
+      box(point.sizeOb.width, point.sizeOb.height, WALL_THICKNESS + PLAYER_RADIUS * 2);
+    }
     pop();
   }
 }
