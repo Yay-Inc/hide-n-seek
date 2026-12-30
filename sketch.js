@@ -1,12 +1,11 @@
 // Hide-n-Seek: CS30 Capstone Coding Project
 // Asher Waldschmidt
-// 2026-27
+// 2026-2027
 
 // Where I got sky equirectangular photos: https://www.philohome.com/skycollec/skycollec.htm
 // 3d Models are from OpenGameArt.org and Free3D.com, but I edited them in blender
 
 const COMMON_WEB_COLORS = [
-  "white",
   "red",
   "blue",
   "green",
@@ -14,17 +13,15 @@ const COMMON_WEB_COLORS = [
   "orange",
   "purple",
   "pink",
-  "gray",
-  "silver",
   "cyan",
   "magenta",
-  "brown",
   "navy",
   "teal",
   "maroon",
   "olive",
   "coral",
-  "gold"
+  "gold",
+  "lime",
 ];
 
 const CONTROLS = "E/Double click = Pause/Resume\nMouse = Look around\nWASD/Arrow keys = Movement\nSpace bar = Jump\nQ = Show who is online\nT = Chat (press Enter to send message)\nC = Camera Zoom\nZ/X = Raise/Lower FOV\nB = Cycle sky";
@@ -45,6 +42,9 @@ let font;
 let paused = true;
 let chatting = false;
 let message = "";
+let spotting = false;
+let frozenMy;
+let frozenGuests;
 
 const RUN_SPEED = 20;
 const WALK_SPEED = 8;
@@ -85,6 +85,7 @@ let my = {
   pan: 90, 
   tilt: 0, 
   color: "black",
+  seeker: false,
 };
 
 class World {
@@ -375,7 +376,16 @@ async function setup() {
 
 function draw() {
   // Check if paused
-  if (!paused) {
+  if (paused) {
+    pauseScreen();
+  }
+  else if (spotting) {
+    lights();
+    imageLight(skiesLightMaps[shared.sky]);
+    scene();
+    spot();
+  }
+  else {
     lights();
     imageLight(skiesLightMaps[shared.sky]);
     checkMoveInput();
@@ -383,22 +393,20 @@ function draw() {
     scene();
     hud();
   }
-  else {
-    pauseScreen();
-  }
 }
 
 function keyPressed() {  
   if (chatting) {
     // Send chat message
     if (key === "Enter") {
-      if (shared.chat.length > 10) {
-        shared.chat.pop();
-      }
       if (message.length > 0) {
+        if (shared.chat.length > 10) {
+          shared.chat.pop();
+        }
         shared.chat.splice(0, 0, { text: message, color: my.color });
       }
       chatting = false;
+      requestPointerLock();
       message = "";
     }
     else if (key === "Backspace") {
@@ -410,7 +418,7 @@ function keyPressed() {
   }
   else {
     // Switch sky
-    if (key.toLowerCase() === "b") {
+    if (key.toLowerCase() === "b" && partyIsHost()) {
       if (shared.sky < skies.length - 1) {
         shared.sky++;
       }
@@ -427,6 +435,10 @@ function keyPressed() {
     // Chat
     else if (key.toLowerCase() === "t") {
       chatting = true;
+      exitPointerLock();
+      if (camMode === 2) {
+        camMode = 0;
+      }
     }
 
     // Switch camera
@@ -449,6 +461,25 @@ function keyPressed() {
     else if (key.toLowerCase() === "x" && my.fov > 25) {
       my.fov -= 5;
       lastFov = millis();
+    }
+
+    // Spot someone
+    else if (key.toLowerCase() === "f" && my.seeker) {
+      if (spotting) {
+        spotting = false;
+        requestPointerLock();
+      }
+      else {
+        spotting = true;
+        frozenMy = {...my};
+        frozenGuests = [...guests];
+        frozenGuests.splice(frozenGuests.indexOf(frozenMy), 1);
+
+        if (camMode === 2) {
+          camMode = 0;
+        }
+        exitPointerLock();
+      }
     }
   }
 }
@@ -724,6 +755,94 @@ function checkCollision(x, y, z, dx, dy, dz) {
   return createVector(dx, dy, dz);
 }
 
+function spot() {
+  clearDepth();
+  push();
+  // Setup for 2D drawing
+  translate(cam.eyeX, cam.eyeY, cam.eyeZ);
+  rotateY(-my.pan);
+  rotateZ(my.tilt + 180);
+  if (keyIsDown("c") && !chatting) {
+    translate(200 / tan(15 / 2), 0, 0);
+  }
+  else {
+    translate(200 / tan(my.fov / 2), 0, 0);
+  }
+  rotateY(-90);
+  rotateZ(180);
+
+  stroke(255);
+  textAlign(CENTER);
+  rectMode(CENTER);
+  textFont(font);
+  fill(255);
+
+  translate(0, -height / 4 + 30, 0);
+  textSize(20);
+  text("Choose which player you spotted:", 0, 0);
+  translate(0, height / 4 - 30, 0);
+
+  // Draw grid of choices - pixels are half-scale (I don't know why but I tested it)
+  let perRow = Math.ceil(Math.sqrt(frozenGuests.length));
+  let chunkX = width / 4 / perRow - 1;
+  let chunkY = height / 3 / perRow - 1;
+
+  textSize(40);
+  translate(-width / 8 + chunkX / 2, -height / 6 + chunkY / 2, 0);
+  for (let i = 0; i < frozenGuests.length; i++) {
+    translate(i % perRow * chunkX, Math.floor(i / perRow) * chunkY, 0);
+    let c = color(frozenGuests[i].color);
+    c.setAlpha(100);
+    fill(c);
+    stroke(frozenGuests[i].color);
+    rect(0, 0, chunkX * 0.8, chunkY * 0.8, chunkX * 0.2);
+    fill(frozenGuests[i].color);
+    text(frozenGuests[i].color.charAt(0).toUpperCase() + frozenGuests[i].color.slice(1), 0, 0);
+    translate(i % perRow * -chunkX, Math.floor(i / perRow) * -chunkY, 0);
+  }
+  translate(width / 8 - chunkX / 2, height / 6 - chunkY / 2, 0);
+
+  pop();
+}
+
+function mousePressed() {
+  if (spotting) {
+    let perRow = Math.ceil(Math.sqrt(frozenGuests.length));
+    let chunkX = width / 4 / perRow - 1;
+    let chunkY = height / 3 / perRow - 1;
+
+    // Choosing the player
+    if (mouseX >= width / 4 && mouseX < width * 3 / 4 && mouseY >= height / 6 && mouseY < height * 5 / 6) {
+      let column = Math.floor((mouseX - (width / 4)) / (chunkX * 2));
+      let row = Math.floor((mouseY - (height / 6)) / (chunkY * 2));
+      let choice = row * perRow + column;
+
+      if (choice < frozenGuests.length) {
+        // Check if correct
+        let frozenChoice = frozenGuests[choice];
+        
+        let goalPan = atan2(frozenMy.z - frozenChoice.z, frozenMy.x - frozenChoice.x);
+        let goalTilt = atan2(frozenMy.y - frozenChoice.y, dist(frozenChoice.x, frozenChoice.z, frozenMy.x, frozenMy.z));
+
+        let distance = dist(frozenChoice.x, frozenChoice.y, frozenChoice.z, frozenMy.x, frozenMy.y, frozenMy.z)
+        let margin = map(Math.log(distance), 0, Math.log(RENDER_DISTANCE / 8), 120, 2, true);
+
+        if (Math.abs(frozenMy.pan - goalPan) < margin && Math.abs(frozenMy.tilt - goalTilt) < margin) {
+          if (shared.chat.length > 10) {
+            shared.chat.pop();
+          }
+          shared.chat.splice(0, 0, { text: `FOUND ${frozenChoice.color.toUpperCase()}`, color: frozenMy.color });
+          
+          // DO SOMETHING HERE TO ELIMINATE THEM
+        }
+        
+        spotting = false;
+        requestPointerLock();
+      }
+    }
+  }
+}
+
 function updateCam() {
   cam.setPosition(my.x, my.y - PLAYER_SIZE, my.z);
   
@@ -735,10 +854,12 @@ function updateCam() {
     cam.perspective(my.fov, width / height, 10, RENDER_DISTANCE * 2);
   }
 
-  // Rotate camera based on mouse movements
-  cam.pan(-movedX / 4 * sensitivity);
-  if (cam.centerY < 795 + my.y - PLAYER_SIZE && movedY > 0 || cam.centerY > -795 + my.y - PLAYER_SIZE && movedY < 0) {
-    cam.tilt(movedY / 4 * sensitivity);
+  if (!chatting) {
+    // Rotate camera based on mouse movements
+    cam.pan(-movedX / 4 * sensitivity);
+    if (cam.centerY < 795 + my.y - PLAYER_SIZE && movedY > 0 || cam.centerY > -795 + my.y - PLAYER_SIZE && movedY < 0) {
+      cam.tilt(movedY / 4 * sensitivity);
+    }
   }
 
   // found this math here: https://editor.p5js.org/rjgilmour/sketches/DKDWmmvrm
@@ -802,7 +923,7 @@ function scene() {
   drawFlora();
   drawPeople();
   drawWater();
-  if (keyIsDown("f") && !chatting) {
+  if (keyIsDown("g") && !chatting) {
     drawCollisionPoints();
   }
 }
@@ -1021,7 +1142,6 @@ function hud() {
   drawAlerts();
 
   textAlign(LEFT);
-  fill(my.color);
   textSize(15);
 
   drawChat();
@@ -1064,33 +1184,48 @@ function drawAlerts() {
 function drawChat() {
   if (chatting) {
     textAlign(CENTER);
-    translate(0, 60, 0);
+    translate(0, height / 6, 0);
     textSize(20);
     text("Chatting...", 0, 0);
-    translate(0, -60, 0);
+    translate(0, -height / 6, 0);
     textAlign(LEFT);
     translate(-width / 6, height / 7.3, 0);
     textSize(15);
-    text(message, 0, 0);
+    let cursor = "";
+    if (millis() % 800 < 400) {
+      cursor = "|";
+    }
+    text(message + cursor, 0, 0);
     translate(-20, -7, 0);
     noStroke();
+    fill(my.color);
+    rectMode(CORNER);
     rect(0, 0, 16, 5);
     translate(20, 7, 0);
     translate(width / 6, -height / 7.3, 0);
   }
 
   translate(-width / 6, height / 7.3, 0);
-  for (let i = 0; i < shared.chat.length; i++) {
+  let shown = Math.min(3, shared.chat.length);
+  if (chatting) {
+    shown = shared.chat.length;
+  }
+
+  for (let i = 0; i < shown; i++) {
     translate(0, -18 * (i + 1), 0);
     fill(shared.chat[i].color);
-    text(shared.chat[i].color.charAt(0).toUpperCase() + shared.chat[i].color.slice(1) + ": " + shared.chat[i].text, 0, 0);
+    textAlign(RIGHT);
+    text(shared.chat[i].color.charAt(0).toUpperCase() + shared.chat[i].color.slice(1) + ": ", 0, 0);
+    textAlign(LEFT);
+    fill(255);
+    text(shared.chat[i].text, 0, 0);
     translate(0, 18 * (i + 1), 0);
   }
   translate(width / 6, -height / 7.3, 0);
 }
 
 function drawOnlineList() {
-  translate(-width / 9, -height / 9, 0);
+  translate(-width / 8, -height / 8, 0);
   textSize(30);
   text("Online:", 0, 0);
   
