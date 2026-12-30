@@ -145,10 +145,17 @@ class World {
           let bbox = wallModels.big[wall.model].calculateBoundingBox();
           // add collision point
           if (wall.model === 0) {
-            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "box", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, length: bbox.size.z + WALL_THICKNESS + PLAYER_RADIUS, height: bbox.size.y, yaw: wall.yaw }));
+            // add four sides of box
+            let add = createVector(bbox.size.x / 2 - WALL_THICKNESS / 2, bbox.size.z / 2 - WALL_THICKNESS / 2);
+            wall.yaw = 0;
+
+            this.collisonPoints.push(new CollisionPoint(wall.x + add.x, wall.y, wall.z, "wall", { width: bbox.size.z + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw + 90 }));
+            this.collisonPoints.push(new CollisionPoint(wall.x - add.x, wall.y, wall.z, "wall", { width: bbox.size.z + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw - 90 }));
+            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z + add.y, "wall", { width: bbox.size.x + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
+            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z - add.y, "wall", { width: bbox.size.x + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
           }
           else {
-            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
+            this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
           }
         }
         else {
@@ -157,7 +164,7 @@ class World {
 
           let bbox = wallModels.small[wall.model].calculateBoundingBox();
           // add collision point
-          this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + WALL_THICKNESS + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
+          this.collisonPoints.push(new CollisionPoint(wall.x, wall.y, wall.z, "wall", { width: bbox.size.x + PLAYER_RADIUS * 2, height: bbox.size.y, yaw: wall.yaw }));
         }
 
         this.walls.push(wall);
@@ -473,7 +480,7 @@ function keyPressed() {
         spotting = true;
         frozenMy = {...my};
         frozenGuests = [...guests];
-        frozenGuests.splice(frozenGuests.indexOf(frozenMy), 1);
+        frozenGuests.splice(frozenGuests.indexOf(my), 1);
 
         if (camMode === 2) {
           camMode = 0;
@@ -678,28 +685,6 @@ function checkCollision(x, y, z, dx, dy, dz) {
         dz += addZ * t;
       }
     }
-    else if (colPoint.type === "box") {
-      // if (Math.abs(y + dy - colPoint.y) < colPoint.sizeOb.height / 2) {
-      //   // now ri.y === di.z
-      //   let ri = createVector(x + dx - colPoint.x, z + dz - colPoint.z);
-      //   ri.rotate(-colPoint.sizeOb.yaw);
-
-      //   if (Math.abs(ri.x - colPoint.sizeOb.width / 2) < WALL_THICKNESS / 2 + PLAYER_RADIUS) {
-      //     let add = createVector((Math.abs(ri.x - colPoint.sizeOb.width / 2) / (ri.x - colPoint.sizeOb.width / 2)) * (WALL_THICKNESS / 2 + PLAYER_RADIUS - Math.abs(ri.x - colPoint.sizeOb.width / 2)), 0);
-      //     add.rotate(colPoint.sizeOb.yaw);
-      //     console.log(add);
-      //     dx += add.x;
-      //     dz += add.y;
-      //   }
-      //   if (Math.abs(ri.y - colPoint.sizeOb.length / 2) < WALL_THICKNESS / 2 + PLAYER_RADIUS) {
-      //     let add = createVector(0, (Math.abs(ri.y - colPoint.sizeOb.length / 2) / (ri.y - colPoint.sizeOb.length / 2)) * (WALL_THICKNESS / 2 + PLAYER_RADIUS - Math.abs(ri.y - colPoint.sizeOb.length / 2)));
-      //     add.rotate(colPoint.sizeOb.yaw);
-      //     console.log(add);
-      //     dx += add.x;
-      //     dz += add.y;
-      //   }
-      // }
-    }
     else if (colPoint.type === "wall") {
       if (y + dy <= colPoint.y + colPoint.sizeOb.height / 2 + PLAYER_SIZE && y + dy >= colPoint.y - colPoint.sizeOb.height / 2) {
         // now ri.y === di.z etc
@@ -726,6 +711,7 @@ function checkCollision(x, y, z, dx, dy, dz) {
             else if (r.x <= -colPoint.sizeOb.width / 2) {
               add.x = -colPoint.sizeOb.width / 2 - ri.x - 0.1;
             }
+            
             if (r.y >= WALL_THICKNESS / 2 + PLAYER_RADIUS) {
               add.y = WALL_THICKNESS / 2 + PLAYER_RADIUS - ri.y + 0.1;
             }
@@ -1100,10 +1086,6 @@ function drawCollisionPoints() {
     }
     else if (point.type === "cylinder") {
       cylinder(point.sizeOb.radius, point.sizeOb.height);
-    }
-    else if (point.type === "box") {
-      rotateY(-point.sizeOb.yaw);
-      box(point.sizeOb.width, point.sizeOb.height, point.sizeOb.length);
     }
     else if (point.type === "wall") {
       rotateY(-point.sizeOb.yaw);
