@@ -5,6 +5,9 @@
 // Where I got sky equirectangular photos: https://www.philohome.com/skycollec/skycollec.htm
 // 3d Models are from OpenGameArt.org and Free3D.com, but I edited them in blender
 
+const SECOND = 1000;
+const MINUTE = SECOND * 60;
+
 const COMMON_WEB_COLORS = [
   "red",
   "blue",
@@ -24,7 +27,7 @@ const COMMON_WEB_COLORS = [
   "lime",
 ];
 
-const CONTROLS = "E/Double click = Pause/Resume\nMouse = Look around\nWASD/Arrow keys = Movement\nSpace bar = Jump\nQ = Show who is online\nT = Chat (press Enter to send message)\nC = Camera Zoom\nZ/X = Raise/Lower FOV\nB = Cycle sky";
+const CONTROLS = "E/Double click = Pause/Resume\nMouse = Look around\nWASD/Arrow keys = Movement\nSpace bar = Jump\nQ = Show who is online\nT = Chat (press Enter to send message)\nR = Change camera view\nC = Camera Zoom\nZ/X = Raise/Lower FOV";
 
 let dirtImg;
 let skies = [];
@@ -45,6 +48,7 @@ let message = "";
 let spotting = false;
 let frozenMy;
 let frozenGuests;
+let spottingButtonHover = -1;
 
 const RUN_SPEED = 20;
 const WALK_SPEED = 8;
@@ -63,6 +67,7 @@ let camMode = 0;
 let sensitivity = 1;
 const ALT_CAMERA_DISTANCE = 2.5;
 const RENDER_DISTANCE = 20000;
+const GAME_TIME_LIMIT = MINUTE * 3;
 let guests;
 let shared;
 let lastFov = -1000;
@@ -86,6 +91,8 @@ let my = {
   tilt: 0, 
   color: "black",
   seeker: false,
+  spectator: true,
+  ready: false,
 };
 
 class World {
@@ -284,7 +291,7 @@ async function setup() {
     "world"
   );
   
-  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], walls: [], collisonPoints: [], sky: -1, chat: [] });
+  shared = await partyLoadShared("shared", { seed: 0, trees: [], shrooms: [], rocks: [], grass: [], walls: [], collisonPoints: [], sky: -1, chat: [], announcement: { text: "", time: 0 }, game: { going: false, time: 0 }, });
   my = await partyLoadMyShared(my);
   guests = await partyLoadGuestShareds();
 
@@ -371,7 +378,13 @@ async function setup() {
     shared.collisonPoints = world.collisonPoints;
   }
 
-  my.color = COMMON_WEB_COLORS[Math.floor(Math.random() * COMMON_WEB_COLORS.length)];
+  let availableColors = COMMON_WEB_COLORS;
+  for (const guest of guests) {
+    if (availableColors.includes(guest.color)) {
+      availableColors.splice(availableColors.indexOf(guest.color), 1);
+    }
+  }
+  my.color = availableColors[Math.floor(Math.random() * availableColors.length)];
   
   cam2 = createCamera();
   cam = createCamera();
@@ -382,7 +395,12 @@ async function setup() {
 }
 
 function draw() {
-  // Check if paused
+  // Do server things if host
+  if (partyIsHost()) {
+    doServerThings();
+  }
+  
+  // Check if paused or spotting
   if (paused) {
     pauseScreen();
   }
@@ -402,100 +420,157 @@ function draw() {
   }
 }
 
-function keyPressed() {  
-  if (chatting) {
-    // Send chat message
-    if (key === "Enter") {
-      if (message.length > 0) {
-        if (shared.chat.length > 10) {
-          shared.chat.pop();
+function doServerThings() {
+  if (!shared.game.going) {
+    // Check if everyone is ready
+    let allReady = true;
+    for (const guest of guests) {
+      allReady = allReady && guest.ready;
+    }
+    if (allReady && guests.length > 1) {
+      // Start game
+      shared.game.going = true;
+      shared.game.time = Date.now();
+
+      // Choose random seeker and update players
+      let seeker = Math.floor(random(guests.length));
+      for (let guest of guests) {
+        guest.spectator = false;
+        guest.ready = false;
+        if (guests.indexOf(guest) === seeker) {
+          guest.seeker = true;
         }
-        shared.chat.splice(0, 0, { text: message, color: my.color });
       }
-      chatting = false;
-      requestPointerLock();
-      message = "";
-    }
-    else if (key === "Backspace") {
-      message = message.slice(0, -1);
-    }
-    else if (key.length === 1) {
-      message += key;
     }
   }
   else {
-    // Switch sky
-    if (key.toLowerCase() === "b" && partyIsHost()) {
-      if (shared.sky < skies.length - 1) {
-        shared.sky++;
-      }
-      else {
-        shared.sky = 0;
-      }
+    // Check if game should end
+    if (Date.now() - shared.game.time > GAME_TIME_LIMIT) {
+      // Hiders win
+      shared.announcement.text = `THE HIDERS WON! ${guests.find(guest => guest.seeker).color} ran out of time.`;
+    }
+    else if (guests.filter(guest => !guest.seeker && !guest.spectator).length === 0) {
+      // Seeker wins
+      shared.announcement.text = `${guests.find(guest => guest.seeker).color} WON! They found all the hiders.`;
+    }
+    else {
+      return;
     }
 
-    // Pause
-    else if (key.toLowerCase() === "e") {
-      doubleClicked();
-    }
+    shared.announcement.time = Date.now();
 
-    // Chat
-    else if (key.toLowerCase() === "t") {
-      chatting = true;
-      exitPointerLock();
-      if (camMode === 2) {
-        camMode = 0;
-      }
-    }
+    shared.game.going = false;
 
-    // Switch camera
-    else if (key.toLowerCase() === "r") {
-      if (camMode !== 2) {
-        camMode++;
-      }
-      else {
-        camMode = 0;
-      }
-    }
-
-    // Increase FOV
-    else if (key.toLowerCase() === "z" && my.fov < 120) {
-      my.fov += 5;
-      lastFov = millis();
-    }
-
-    // Decrease FOV
-    else if (key.toLowerCase() === "x" && my.fov > 25) {
-      my.fov -= 5;
-      lastFov = millis();
-    }
-
-    // Spot someone
-    else if (key.toLowerCase() === "f" && my.seeker) {
-      if (spotting) {
-        spotting = false;
-        requestPointerLock();
-      }
-      else {
-        spotting = true;
-        frozenMy = {...my};
-        frozenGuests = [...guests];
-        frozenGuests.splice(frozenGuests.indexOf(my), 1);
-
-        if (camMode === 2) {
-          camMode = 0;
-        }
-        exitPointerLock();
-      }
+    for (let guest of guests) {
+      guest.spectator = true;
+      guest.seeker = false;
     }
   }
 }
 
+function keyPressed() {  
+  if (!paused) {
+    if (chatting && !my.spectator) {
+      // Send chat message
+      if (key === "Enter") {
+        if (message.length > 0) {
+          if (shared.chat.length > 10) {
+            shared.chat.pop();
+          }
+          shared.chat.splice(0, 0, { text: message, color: my.color });
+        }
+        chatting = false;
+        requestPointerLock();
+        message = "";
+      }
+      else if (key === "Backspace") {
+        message = message.slice(0, -1);
+      }
+      else if (key.length === 1) {
+        message += key;
+      }
+    }
+    else {
+      // Switch sky
+      if (key.toLowerCase() === "b" && partyIsHost() && !my.spectator) {
+        if (shared.sky < skies.length - 1) {
+          shared.sky++;
+        }
+        else {
+          shared.sky = 0;
+        }
+      }
+
+      // Pause
+      else if (key.toLowerCase() === "e") {
+        doubleClicked();
+      }
+
+      // Chat
+      else if (key.toLowerCase() === "t" && !my.spectator) {
+        chatting = true;
+        exitPointerLock();
+        if (camMode === 2) {
+          camMode = 0;
+        }
+      }
+
+      // Switch camera
+      else if (key.toLowerCase() === "r" && !my.spectator) {
+        if (camMode !== 2) {
+          camMode++;
+        }
+        else {
+          camMode = 0;
+        }
+      }
+
+      // Increase FOV
+      else if (key.toLowerCase() === "z" && my.fov < 120) {
+        my.fov += 5;
+        lastFov = millis();
+      }
+
+      // Decrease FOV
+      else if (key.toLowerCase() === "x" && my.fov > 25) {
+        my.fov -= 5;
+        lastFov = millis();
+      }
+
+      // Spot someone
+      else if (key.toLowerCase() === "f" && my.seeker) {
+        if (spotting) {
+          spotting = false;
+          requestPointerLock();
+        }
+        else {
+          spotting = true;
+          frozenMy = {...my};
+          frozenGuests = guests.filter(guest => !guest.seeker && !guest.spectator);
+
+          if (camMode === 2) {
+            camMode = 0;
+          }
+          exitPointerLock();
+        }
+      }
+    }
+  }
+  else if (key.toLowerCase() === "e") {
+    doubleClicked();
+  }
+}
+
 function doubleClicked() {
-  // Browsers require a mouse input to lock pointer
+  // Browsers require a mouse input to lock pointer the first time
   if (paused) {
     paused = false;
-    requestPointerLock();
+    if (!spotting) {
+      requestPointerLock();
+    }
+    else {
+      updateCam();
+    }
   }
   else {
     paused = true;
@@ -531,7 +606,7 @@ function checkMoveInput() {
     }
     
     // Jump
-    if (keyIsDown("Space") && onGround) {
+    if (keyIsDown("Space") && (onGround || my.spectator)) {
       speedY = JUMP_SPEED;
     }
   }
@@ -778,10 +853,15 @@ function spot() {
   for (let i = 0; i < frozenGuests.length; i++) {
     translate(i % perRow * chunkX, Math.floor(i / perRow) * chunkY, 0);
     let c = color(frozenGuests[i].color);
-    c.setAlpha(100);
+    if (spottingButtonHover === i) {
+      c.setAlpha(220);
+    }
+    else {
+      c.setAlpha(80);
+    }
     fill(c);
     stroke(frozenGuests[i].color);
-    rect(0, 0, chunkX * 0.8, chunkY * 0.8, chunkX * 0.2);
+    rect(0, 0, chunkX * 0.9, chunkY * 0.9, chunkX * 0.1);
     fill(frozenGuests[i].color);
     text(frozenGuests[i].color.charAt(0).toUpperCase() + frozenGuests[i].color.slice(1), 0, 0);
     translate(i % perRow * -chunkX, Math.floor(i / perRow) * -chunkY, 0);
@@ -792,7 +872,7 @@ function spot() {
 }
 
 function mousePressed() {
-  if (spotting) {
+  if (spotting && !paused) {
     let perRow = Math.ceil(Math.sqrt(frozenGuests.length));
     let chunkX = width / 4 / perRow - 1;
     let chunkY = height / 3 / perRow - 1;
@@ -817,15 +897,45 @@ function mousePressed() {
           if (shared.chat.length > 10) {
             shared.chat.pop();
           }
-          shared.chat.splice(0, 0, { text: `FOUND ${frozenChoice.color.toUpperCase()}`, color: frozenMy.color });
+          shared.chat.splice(0, 0, { text: `FOUND ${frozenChoice.color.toUpperCase()}!`, color: frozenMy.color });
           
-          // DO SOMETHING HERE TO ELIMINATE THEM
+          // First arrow function I've ever written:
+          let foundIndex = guests.findIndex(guest => guest.color === frozenChoice.color);
+          guests[foundIndex].spectator = true;
+          shared.announcement.text = `${frozenMy.color.toUpperCase()} FOUND ${frozenChoice.color.toUpperCase()}!`;
+          shared.announcement.time = Date.now();
         }
         
         spotting = false;
         requestPointerLock();
       }
     }
+  }
+  else if (my.spectator && !paused) {
+    
+  }
+}
+
+function mouseMoved() {
+  if (spotting && !paused) {
+    let perRow = Math.ceil(Math.sqrt(frozenGuests.length));
+    let chunkX = width / 4 / perRow - 1;
+    let chunkY = height / 3 / perRow - 1;
+
+    // Choosing the player
+    if (mouseX >= width / 4 && mouseX < width * 3 / 4 && mouseY >= height / 6 && mouseY < height * 5 / 6) {
+      let column = Math.floor((mouseX - (width / 4)) / (chunkX * 2));
+      let row = Math.floor((mouseY - (height / 6)) / (chunkY * 2));
+      let choice = row * perRow + column;
+
+      spottingButtonHover = choice;
+    }
+    else {
+      spottingButtonHover = -1;
+    }
+  }
+  else if (my.spectator && !paused) {
+    
   }
 }
 
@@ -896,7 +1006,7 @@ function pauseScreen() {
   text("Controls:", 0, 0);
 
   translate(0, 20, 0);
-  textSize(10);
+  textSize(15);
   text(CONTROLS, 0, 0);
 }
 
@@ -909,7 +1019,7 @@ function scene() {
   drawFlora();
   drawPeople();
   drawWater();
-  if (keyIsDown("g") && !chatting) {
+  if (keyIsDown("g") && !chatting && my.spectator) {
     drawCollisionPoints();
   }
 }
@@ -1020,7 +1130,7 @@ function drawFlora() {
 
 function drawPeople() {
   for (const guest of guests) {
-    if (guest !== my || camMode !== 0) { 
+    if ((guest !== my || camMode !== 0) && !guest.spectator) { 
       push();
       fill(guest.color);
       
@@ -1161,6 +1271,8 @@ function drawAlerts() {
     text(`FOV: ${my.fov}`, 0, 0);
     translate(-100, 60, 0);
   }
+
+
 }
 
 function drawChat() {
